@@ -1,6 +1,5 @@
 import networkx as nx
 from collections import Counter
-import math
 
 with open('2026/data/6.txt', 'r') as infile:
     data = [i.split('-') for i in infile.read().split('\n') if i]
@@ -9,9 +8,12 @@ with open('2026/data/6.txt', 'r') as infile:
 G = nx.Graph(data)
 center = nx.center(G)[0]
 
-def find_corners(edges: dict):
-    all_edges = [f for e in edges.keys() for f in G.neighbors(e)]
-    return [k for k, v in Counter(all_edges).items() if v == 2]
+def find_corners(edges, grid):
+    counts = Counter(n for node in edges for n in G.neighbors(node))
+    return [
+        n for n, count in counts.items()
+        if count == 2 and n not in grid and n not in edges
+    ]
 
 def sequence(edges, corners):
     H = G.subgraph(list(edges.keys())+corners)
@@ -49,15 +51,49 @@ while True:
     working_neighbors = {n:wr for wr in working_ring for n in G.neighbors(wr) if n not in grid.keys()}
     if not working_neighbors:
         break
-    corners = find_corners(working_neighbors)
+    corners = find_corners(working_neighbors, grid)
     seq = sequence(working_neighbors, corners)
     ring_coords = build_ring_coords(ring_count)
-    sequenced = find_alignment(seq, ring_coords, working_neighbors, grid)
-    if sequenced:
-        grid |= sequenced
-    working_ring = seq
-    ring_count += 1
 
-waypoints = {1:(11, 20), 2:(10, 22), 3:(12, 20)}
-# waypoints = {1:(47, 30), 2:(29, 59), 3:(56, 35)}
+    if len(seq) != len(ring_coords):
+        raise ValueError(
+            f"Ring {ring_count}: found {len(seq)} nodes, expected {len(ring_coords)}"
+        )
+
+    sequenced = find_alignment(seq, ring_coords, working_neighbors, grid)
+
+    if sequenced is None:
+        sequenced = find_alignment(seq[::-1], ring_coords, working_neighbors, grid)
+
+    if sequenced is None:
+        raise ValueError(f"Ring {ring_count}: no alignment in either direction")
+
+    grid.update(sequenced)
+    working_ring = seq ; ring_count += 1
+
+
+def orientations(grid):
+    for mirrored in (False, True):
+        p = {
+            node: (-x if mirrored else x, y)
+            for node, (x, y) in grid.items()
+        }
+        for _ in range(4):
+            yield p
+            p = {node: (y, -x) for node, (x, y) in p.items()}
+
+waypoints = {1:(47, 30), 2:(29, 59), 3:(56, 35)}
+
+for p in orientations(grid):
+    dx = waypoints[1][0] - p[1][0]
+    dy = waypoints[1][1] - p[1][1]
+
+    if all(
+        (p[node][0] + dx, p[node][1] + dy) == target
+        for node, target in waypoints.items()
+    ):
+        aligned = {node: (x + dx, y + dy) for node, (x, y) in p.items()}
+        print(aligned[2026])
+        break
+
 
