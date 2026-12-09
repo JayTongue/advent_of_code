@@ -1,14 +1,10 @@
-from pprint import pprint
 with open('2026/data/8.txt', 'r') as infile:
     seed, start, length = [i.split(': ')[-1] for i in infile.read().split('\n')]
 
-start, length = int(start)+int(1e14), int(length)
-# refs = [0 for _ in range(len(seed))]
+start, length = int(start)+int(1e14)-1, int(length)
 refs = []
 for step in range(10):
     refs += [step for _ in range(step)]
-# for idx in range(len(refs)):
-#     print(idx, refs[idx])
 
 def recur_idx(target):
     idx = 0
@@ -18,5 +14,17 @@ def recur_idx(target):
         if idx > target:
             return n, idx-n
         n += 1
-for i in range(start, start+length):
-    print(recur_idx(i))
+password = []
+
+for i in range(start, start + length):
+    index = i
+
+    while index >= len(seed):
+        target = index - len(seed)
+        n, block_start = recur_idx(target)
+        offset = target - block_start
+        index = 2 * n - 2 - offset
+
+    password.append(seed[index])
+
+print("".join(password))
