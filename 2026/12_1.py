@@ -1,5 +1,7 @@
 from pprint import pprint
-from collections import deque
+from collections import deque, defaultdict
+from itertools import permutations
+from heapq import heappush, heappop
 
 with open('2026/data/12.txt', 'r') as infile:
     data = [i.split('\n\n') for i in infile.read().split('\n\n\n')]
@@ -10,50 +12,80 @@ for name, recur, simp in data:
 
 # pprint(room_dict)
 
-def make_big_map(room_dict, inmap, mode='simp'):
-    outmap = []
-    for row in inmap:
-        row_maps = [room_dict[submap][mode] for submap in row]
-        outmap.append(row_maps)
-    big_map = []
-    for maprow in outmap:
-        for i in range(len(maprow[0])):
-            small_row = [submap[i] for submap in maprow]
-            big_map.append([j for i in small_row for j in i])
-    return big_map
+def get_openings(layout):
+    top =  [(0, i) for i in range(len(layout[0])) if layout[0][i] == '.']
+    bottom = [(len(layout)-1, i) for i in range(len(layout[-1])) if layout[-1][i] == '.']
+    left = [(i, 0) for i in range(len(layout)) if layout[i][0] == '.']
+    right = [(i, len(layout)-1) for i in range(len(layout)) if layout[i][-1] == '.']
+    openings = top + bottom + left + right
+    return openings
 
-def get_neighbors(big_map, pt):
-    x, y = pt
-    cartesian = [i for i in [(x-1, y), (x+1, y), (x, y-1), (x, y+1)] 
-                    if 0<= i[0] < len(big_map) and 0 <= i[1] < len(big_map[0])]
-    return [c for c in cartesian if big_map[c[0]][c[1]] == '.']
+def get_dots(layout):
+    dots = []
+    for row_idx in range(1, len(layout)-1):
+        for col_idx in range(1, len(layout[0])-1):
+            if layout[row_idx][col_idx] == '.':
+                dots.append((row_idx, col_idx))
+    return dots
 
-def bfs(dq):    
-    while True:
-        path = dq.popleft()
-        if path[-1] in ends:
-            return len(path) -1 #remove starting node to just count moves
-        neighbors = get_neighbors(big_map, path[-1])
-        for neighbor in neighbors:
-            if neighbor not in path:
-                dq.append(path + [neighbor])
-        if len(dq) == 0:
-            return False
+def bfs(layout, openings, dots):
+    x_max = len(layout) ; y_max = len(layout[0])
 
+    def get_neighbors(x, y, x_max, y_max, dots, openings):
+        carts = [(r, c) for r, c in [(x-1, y), (x+1, y), (x, y-1), (x, y+1)] if 0 <= r <= x_max and 0 <= c <= y_max]
+        return [c for c in carts if any([c in dots, c in openings])]
+
+    bfs_result = {}
+    for opening in openings:
+        dq = deque([[opening]])
+        while True:
+            if len(dq) == 0:
+                break
+            path = dq.popleft()
+            x, y = path[-1]
+            neighbors = get_neighbors(x, y, x_max, y_max, dots, openings)
+            for neighbor in neighbors:
+                if neighbor in openings and neighbor != opening:
+                    bfs_result[opening] = {neighbor: len(path)}
+                    break
+                elif neighbor not in path:
+                    dq.append(path+[neighbor])
+    print(bfs_result)
+    return bfs_result
+        
+all_simps = {}
+for room_type in room_dict.keys():
+    layout = room_dict[room_type]['simp']
+    openings = get_openings(layout)
+    dots = get_dots(layout)
+    bfs_result = bfs(layout, openings, dots)
+    all_simps[room_type] = bfs_result
+
+pprint(all_simps)
+
+def block_neighbors(cursor):
+    x, y = cursor 
+    return [(x-1, y), (x+1, y), (x, y-1), (x, y+1)]
+
+def block_bits(recur_layout, all_simps):
+    block_dim = 5
+    offset_dict = defaultdict(list)
+    for row_idx in range(len(recur_layout)):
+        row_offset = block_dim * row_idx
+        for col_idx in range(len(recur_layout[0])):
+            col_offset = block_dim * col_idx
+            symb_dict = all_simps[recur_layout[row_idx][col_idx]]
+            for k, v in symb_dict.items():
+                print(k, v)
+                offset_k = (k[0]+row_offset, k[1]+col_offset)
+                offset_v = {(vk[0]+row_offset, vk[1]+col_offset): vv for vk, vv in v.items()}
+                offset_dict[offset_k].append(offset_v)
+    pprint(offset_dict)
+    # return recur_dists
 
 for room_type in room_dict.keys():
-    big_map = make_big_map(room_dict, room_dict[room_type]['recur'], mode='simp')
-    print(len(big_map))
+    recur_layout = room_dict[room_type]['recur']
+    recur_dists = block_bits(recur_layout, all_simps)
+    # print(recur_dists)
 
-# inmap = room_dict['T']['recur']
-# for i in range(5):
-#     inmap = make_big_map(room_dict, inmap, mode='recur')
-#     print(len(inmap))
-# big_map = make_big_map(room_dict, inmap, mode='simp')
-
-    starts = [(i, 0) for i in range(len(big_map)) if big_map[i][0] == '.']
-    ends = [(i, len(big_map[0])-1) for i in range(len(big_map)) if big_map[i][len(big_map[0])-1] == '.']
-    # shortest = [bfs(deque([[start]])) for start in starts if bfs(deque([[start]]))]
-    shortest = [bfs(deque([[start]])) for start in starts]
-
-    print(room_type, shortest)
+    
